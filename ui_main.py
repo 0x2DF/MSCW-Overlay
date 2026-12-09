@@ -769,10 +769,6 @@ class MainView(tk.Frame):
         self.logging.grid(row=0, column=0, sticky="w")
         self.no_reset = Toggle(foot, theme, "No Reset", False, cb.get("no_reset"), bg)
         self.no_reset.grid(row=0, column=1, sticky="w", padx=(g.px(6), 0))
-        best_w = 22 + 12 + g.text_width("Best maps", "semibold", 12) / g.s      # (a ghost button: 6 px a side is room
-        self.best_btn = Button(foot, theme, text="Best maps", icon="link", kind="ghost", width=best_w, height=30,  # enough,
-                               radius=10, size=12, command=cb["best"], bg=bg)     # so both switches fit beside it)
-        self.best_btn.grid(row=0, column=2, sticky="e")
         self.message = Message(self, theme, bg)
         self.message.grid(row=7, column=0, padx=g.px(SIDE + 2), pady=pad(2, 14), sticky="we")
         self.foot_widgets = [self.tiles_row, self.more_btn, self.details, self.reset_btn, self.menu_btn, foot]

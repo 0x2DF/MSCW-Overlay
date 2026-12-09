@@ -1,4 +1,4 @@
-"""Tests for the daily health report (healthlog.py and how maple_exp.py sends it). No game or screen needed.
+"""Tests for the health record (healthlog.py: counts kept on this PC, never sent). No game or screen needed.
 
 Run from the project folder:  python tests/test_health.py
 """
@@ -165,123 +165,7 @@ check("days older than 7 are dropped unsent", log.due("0123456789abcdef") is Non
 log.save()
 check("...and old days leave the file", "2026-10-01" not in json.loads((folder / "health.json").read_text(encoding="utf-8"))["days"])
 
-# ---- never while testing
-sent = []
-
-
-def fake_urlopen(request, timeout=0):
-    sent.append(request.full_url)
-    raise AssertionError("must not be called")
-
-
-real_urlopen = m.urllib.request.urlopen
-m.urllib.request.urlopen = fake_urlopen
-try:
-    m.post_health(full)
-    blocked = False
-except RuntimeError:
-    blocked = True
-m.urllib.request.urlopen = real_urlopen
-check("while testing (MAPLE_EXP_DATA is set) nothing can be sent to the real site", blocked and not sent)
-
-
-class Answer:
-    def __init__(self, data, code=200):
-        self.data, self.code = json.dumps(data).encode(), code
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def read(self, n=-1):
-        return self.data
-
-
-def answering(data=None, code=200):
-    def urlopen(request, timeout=0):
-        sent.append((request.full_url, request.data))
-        if code == 200:
-            return Answer(data)
-        raise m.urllib.error.HTTPError(request.full_url, code, "x", {}, Answer(data))
-    return urlopen
-
-
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-try:
-    for code, data, wanted in ((200, {"ok": True}, ("ok", "")), (200, {"ok": True, "dup": True}, ("ok", "")),
-                               (400, {"error": "exp"}, ("bad", "exp")), (413, {}, ("big", "")),
-                               (429, {"retry": True}, ("later", "")), (500, {}, ("later", "")), (404, {}, ("later", ""))):
-        sent.clear()
-        m.urllib.request.urlopen = answering(data, code)
-        check(f"the site's answer {code} {data} is understood as {wanted}", m.post_health(full) == wanted
-              and sent[0][0] == m.STATS_SITE + "/api/health" and json.loads(sent[0][1]) == full)
-    m.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(OSError("offline"))
-    check("being offline means try later", m.post_health(full) == ("later", ""))
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE")
-
-# ---- the settings file
-for key, good, bad in (("share_health", True, "yes"), ("health_id", "0123456789abcdef", "ABC")):
-    m.CONFIG_PATH.write_text(json.dumps({key: good}), encoding="utf-8")
-    kept = key in m.load_config()
-    m.CONFIG_PATH.write_text(json.dumps({key: bad}), encoding="utf-8")
-    check(f"config: {key} is kept when valid and dropped when damaged", kept and key not in m.load_config())
-m.CONFIG_PATH.write_text("{}", encoding="utf-8")
-check("config: share_health missing means not asked yet", "share_health" not in m.load_config())
-
-# ---- Send report: the sender, the daily count, the settings
-report_body = {"id": "0123456789abcdef", "version": "0.9.14-beta", "message": "It stopped.", "details": "d"}
-real_urlopen = m.urllib.request.urlopen
-m.urllib.request.urlopen = fake_urlopen
-os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
-sent.clear()
-try:
-    m.post_report(report_body)
-    blocked = False
-except RuntimeError:
-    blocked = True
-m.urllib.request.urlopen = real_urlopen
-check("while testing (MAPLE_EXP_DATA is set) a Send report can't reach the real site", blocked and not sent)
-
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-try:
-    for code, data, wanted in ((200, {"ok": True}, "ok"), (400, {"error": "message"}, "message"),
-                               (400, {"error": "details"}, "bad"), (413, {}, "bad"), (429, {"retry": True}, "limit"),
-                               (500, {}, "later"), (404, {}, "later")):
-        sent.clear()
-        m.urllib.request.urlopen = answering(data, code)
-        check(f"Send report: answer {code} {data} is '{wanted}'", m.post_report(report_body) == wanted)
-    for data, want in (({"ok": True, "n": 17}, 17), ({"ok": True}, None), ({"ok": True, "n": "x"}, None), ({"ok": True, "n": 0}, None)):
-        m.urllib.request.urlopen = answering(data, 200)
-        got = m.post_report(report_body)
-        check(f"Send report: answer {data} gives report number {want}", got == "ok" and getattr(got, "n", "missing") == want)
-    check("Send report posts to /api/report with exactly the four fields",
-          sent[0][0].endswith("/api/report") and set(json.loads(sent[0][1])) == {"id", "version", "message", "details"})
-
-    def offline(request, timeout=0):
-        raise m.urllib.error.URLError("no internet")
-    m.urllib.request.urlopen = offline
-    check("Send report: no internet is 'later', not a crash", m.post_report(report_body) == "later")
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
-
-today = healthlog.utc_day(NOON)
-check("reports sent today: none recorded", m.reports_sent_today({}, NOON) == 0)
-check("reports sent today: counted for the same UTC day", m.reports_sent_today({"reports_sent": {"day": today, "n": 2}}, NOON) == 2)
-check("reports sent today: yesterday's count is forgotten", m.reports_sent_today({"reports_sent": {"day": "2000-01-01", "n": 3}}, NOON) == 0)
-for good, bad in (({"day": "2026-10-25", "n": 2}, {"day": "2026-10-25", "n": "2"}), ({"day": "2026-10-25", "n": 0}, {"n": 1}),
-                  ({"day": "2026-10-25", "n": 1}, {"day": "2026-10-25", "n": -1}), ({"day": "x", "n": 3}, "3")):
-    m.CONFIG_PATH.write_text(json.dumps({"reports_sent": good}), encoding="utf-8")
-    kept = "reports_sent" in m.load_config()
-    m.CONFIG_PATH.write_text(json.dumps({"reports_sent": bad}), encoding="utf-8")
-    check(f"config: reports_sent {good} is kept and {bad} is dropped", kept and "reports_sent" not in m.load_config())
-m.CONFIG_PATH.write_text("{}", encoding="utf-8")
-
-# Send report: the end of errors.log (A05)
+# the bug report: the end of errors.log (A05)
 me, B = m.Path.home().name, chr(92)
 old = f"[2026-01-01] error with C:{B}Users{B}{me}{B}old.py and {me}\n" * 400
 m.ERROR_LOG_PATH.write_text(old + f"[2026-10-25] the last error: {m.Path.home() / 'x.py'!r}\nEND-MARK\n", encoding="utf-8")
@@ -291,39 +175,6 @@ check("Send report: it holds no user name or folder, also from a doubled-backsla
       me.lower() not in tail.lower() and "Users" not in tail and "x.py" in tail)
 m.ERROR_LOG_PATH.unlink()
 check("Send report: no errors.log gives an empty errors part", m.App._errors_tail() == "")
-
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-m.urllib.request.urlopen = answering({"ok": True}, 200)
-sent.clear()
-try:
-    import report
-    wide = report.report_body("0123456789abcdef", "0.9.14-beta", "中" * 1500, "中" * 12000)
-    m.post_report(wide)
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
-check("Send report: a Chinese report goes out as UTF-8 under the site's 16,384 bytes, and reads back the same",
-      len(sent[0][1]) <= 16384 and json.loads(sent[0][1].decode("utf-8")) == wide)
-
-# The two IDs never meet: the install ID goes only with shared runs, the health ID only with health and Send report
-INSTALL, HEALTH = "installidinstallid0123456789", "0123456789abcdef"
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-m.urllib.request.urlopen = answering({"ok": True, "results": []}, 200)
-sent.clear()
-try:
-    m.post_runs(INSTALL, [{"started": 1, "exp": 5, "level_start": 3, "level_end": 3}])
-    m.post_health(full)
-    m.post_report(report.report_body(HEALTH, "0.9.14-beta", "It stopped.", "d"))
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
-runs_body, health_body, report_body_sent = (d.decode("utf-8") for _, d in sent)
-check("the install ID is only in the run upload, never in a health report or Send report",
-      INSTALL in runs_body and INSTALL not in health_body + report_body_sent)
-check("the health ID is never in a run upload", HEALTH not in runs_body and HEALTH in report_body_sent)
-src = Path(m.__file__).read_text(encoding="utf-8")
-check("every request built in maple_exp.py (4 of them) says only the program name and version",
-      src.count("urllib.request.Request(") == 4 and src.count('"User-Agent": f"MapleClassicExpOverlay/{VERSION}"') == 4)
 
 # shadow mode (shadow.py): reader v2's counts and time go in the report once there are any
 fresh()
@@ -503,49 +354,6 @@ except Exception:
 (folder / "health.json").rmdir()
 check("a health.json that can't be written doesn't raise", ok)
 
-# ---- what the site can answer, as post_health sees it
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-real_urlopen = m.urllib.request.urlopen
-try:
-    class Raw:
-        def __init__(self, data):
-            self.data = data
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def read(self, n=-1):
-            return self.data[:n] if n and n > 0 else self.data
-
-    def http_error(code, data=b""):
-        def urlopen(request, timeout=0):
-            raise m.urllib.error.HTTPError(request.full_url, code, "x", {}, Raw(data))
-        return urlopen
-
-    m.urllib.request.urlopen = lambda request, timeout=0: Raw(b"<html><body>Log in to the Wi-Fi</body></html>")
-    check("a captive portal's page (200, HTML) means try later", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = lambda request, timeout=0: Raw(b'{"ok": false}')
-    check("an answer that isn't ok means try later", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = lambda request, timeout=0: Raw(b"[1]")
-    check("an answer that isn't an object means try later", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = lambda request, timeout=0: (_ for _ in ()).throw(TimeoutError("timed out"))
-    check("a timeout means try later", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = http_error(400, b"<html>proxy says no</html>")
-    check("a 400 that isn't the site's own answer (a proxy, a hotel Wi-Fi page) means try later", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = http_error(400, b'{"message": "no"}')
-    check("...also JSON without the site's error field", m.post_health(full) == ("later", ""))
-    m.urllib.request.urlopen = http_error(400, b'{"error": "Bad Field!<script>"}')
-    check("the field name from a 400 is cut down to letters", m.post_health(full) == ("bad", "BadFieldscript"))
-    for code in (301, 403, 404, 405, 415, 429, 500, 502, 503):
-        m.urllib.request.urlopen = http_error(code, b'{"retry": true}')
-        check(f"a {code} means try later", m.post_health(full) == ("later", ""))
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE")
-
 # ---- the sending schedule in the app (App._health_tick on a stand-in, so no window is opened)
 class StandIn:
     pass
@@ -553,7 +361,7 @@ class StandIn:
 
 def stand_in(cfg):
     s = StandIn()
-    s.cfg, s._health_sending, s._health_snap_at = cfg, False, 10 ** 12
+    s.cfg, s._health_snap_at = cfg, 10 ** 12
     s._health_errors = {}
     s.reader = types.SimpleNamespace(error_types={})
     s.q = __import__("queue").Queue()
@@ -565,68 +373,17 @@ def stand_in(cfg):
     return s
 
 
-real_post, real_save = m.post_health, m.save_config
-posts = []
-m.post_health = lambda body, timeout=15: posts.append(body) or ("ok", "")
+real_save = m.save_config
 m.save_config = lambda cfg: None
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
 try:
-    def run_tick(s):
+    for cfg in ({}, {"share_health": True}, {"share_health": True, "health_id": HID}):
+        s = stand_in(dict(cfg))
         m.App._health_tick(s)
-        for t in threading.enumerate():
-            if t is not threading.current_thread() and t.daemon and t.is_alive():
-                t.join(2)
-
-    s = stand_in({"share_health": False})
-    run_tick(s)
-    check("health off: nothing is sent and no health ID is made", not posts and "health_id" not in s.cfg and s.q.empty())
-    s = stand_in({})
-    run_tick(s)
-    check("not asked yet: nothing is sent and no health ID is made", not posts and "health_id" not in s.cfg)
-    s = stand_in({"share_health": "yes"})
-    run_tick(s)
-    check("a share_health that isn't exactly true sends nothing", not posts)
-    del os.environ["MAPLE_EXP_ALLOW_SHARE"]
-    s = stand_in({"share_health": True})
-    run_tick(s)
-    check("while testing (MAPLE_EXP_DATA is set) the app sends nothing and makes no ID", not posts and "health_id" not in s.cfg)
-    os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-    s = stand_in({"share_health": True})
-    run_tick(s)
-    check("health on: the ID is made at the first send, 16 hex characters", healthlog.good_id(s.cfg.get("health_id")))
-    check("...one request goes out with that ID", len(posts) == 1 and posts[0]["id"] == s.cfg["health_id"] and posts[0]["day"] == "2026-10-25")
-    check("...and its answer is queued for the main thread", s.q.get_nowait() == ("health_sent", ("2026-10-25", "ok", "")))
-    s._health_sending = False
-    m.App._health_done(s, "2026-10-25", "ok", "")
-    posts.clear()
-    run_tick(s)
-    check("the same tick again sends nothing more (the day is done)", not posts)
-    s = stand_in({"share_health": True, "health_id": HID})
-    s._health_sending = True
-    run_tick(s)
-    check("a send still in flight blocks a second one", not posts)
-    s = stand_in({"share_health": True, "health_id": HID})
-    run_tick(s)
-    s._health_sending = False
-    run_tick(s)
-    check("two ticks in a row make one request (an hour has to pass)", len(posts) == 1)
-    posts.clear()
-    s = stand_in({"share_health": True, "health_id": HID})
-    s.healthlog.finish("2026-10-25", "later")
-    run_tick(s)
-    check("after 'later' nothing is sent until the next UTC day", not posts)
-    clock[0] += 86400
-    run_tick(s)
-    check("...then one try", len(posts) == 1)
-    posts.clear()
-    s = stand_in({"share_health": True, "health_id": HID})
-    m.post_health = lambda body, timeout=15: (_ for _ in ()).throw(OSError("boom"))
-    run_tick(s)
-    check("a send that raises is queued as 'later', not lost or repeated",
-          s.q.get_nowait() == ("health_sent", ("2026-10-25", "later", "")))
+        check(f"local only: a health tick with {cfg} keeps counting on this PC and sends nothing (no thread, no ID made)",
+              s.q.empty() and ("health_id" not in s.cfg or cfg.get("health_id") == HID)
+              and not any(t.daemon and t.is_alive() and t is not threading.current_thread() for t in threading.enumerate()))
 finally:
-    m.post_health, m.save_config = real_post, real_save
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
+    m.save_config = real_save
 
 # the health counting must never get in the way of the reading itself
 class Boom:
@@ -765,38 +522,6 @@ check("the biggest possible day with every new key is valid and within 4,096 byt
 ids = {c["body"]["id"] for c in contract["health_valid"]}
 check("the contract's valid bodies share ids (so a test that sends them has to give each its own)", len(ids) < len(contract["health_valid"]))
 
-# ---- decision 25: a site that doesn't know the new keys yet makes the day wait, never dropped
-v2_body = next(c["body"] for c in contract["health_valid"] if c["name"].startswith("v2: every new key"))
-plain_body = next(c["body"] for c in contract["health_valid"] if c["name"] == "full")
-ms_body = {**copy.deepcopy(plain_body), "ms": {**plain_body["ms"], "mesos_v2_avg": 3.5}} if "ms" in plain_body else None
-os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-real_urlopen = m.urllib.request.urlopen
-try:
-    def old_site(field):
-        def urlopen(request, timeout=0):
-            raise m.urllib.error.HTTPError(request.full_url, 400, "x", {}, Answer({"error": field}))
-        return urlopen
-    for key in healthlog.V2_KEYS:
-        m.urllib.request.urlopen = old_site(key)
-        check(f"an older site refusing the new key '{key}' by name is 'later' (the day waits)",
-              m.post_health({**copy.deepcopy(plain_body), key: v2_body[key]}) == ("later", key))
-    m.urllib.request.urlopen = old_site("filter")
-    check("an older site refusing 0.9.16's 'filter' by name is 'later' (the day waits for the site's deploy)",
-          m.post_health({**copy.deepcopy(plain_body), "filter": {"on": 1, "off": 0, "unknown": 0, "no_effect": 0}}) == ("later", "filter"))
-    check("...but a refusal of 'filter' on a body without it is a real refusal", m.post_health(plain_body) == ("bad", "filter"))
-    m.urllib.request.urlopen = old_site("ui")
-    check("a refusal of 'ui' on a body that has no 'ui' is a real refusal", m.post_health(plain_body) == ("bad", "ui"))
-    m.urllib.request.urlopen = old_site("id")
-    check("a refusal of another field is still 'bad' (new keys or not)", m.post_health(v2_body) == ("bad", "id"))
-    m.urllib.request.urlopen = old_site("shadow")
-    check("...even one that is an old key", m.post_health(v2_body) == ("bad", "shadow"))
-    if ms_body:
-        m.urllib.request.urlopen = old_site("ms")
-        check("an older site refusing 'ms' because it holds the new mesos_v2_avg is 'later'", m.post_health(ms_body) == ("later", "ms"))
-        check("...but 'ms' on a body with only the old ms keys is 'bad'", m.post_health(plain_body) == ("bad", "ms"))
-finally:
-    m.urllib.request.urlopen = real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE")
 fresh()
 clock[0] = float(calendar.timegm((2026, 10, 25, 12, 0, 0)))
 log = new_log()
@@ -810,10 +535,6 @@ check("'later' from an older site keeps the day (not sent, not dropped) and wait
       not log.days[day]["sent"] and log.due(HID) is None and log.body(day, HID) is not None)
 clock[0] = log.retry_after + 3601
 check("...and the day is due again, with the new keys, once the site is updated", (log.due(HID) or (None, {}))[1].get("ui") is not None)
-fake = types.SimpleNamespace(_health_sending=True, healthlog=log)
-m.App._health_done(fake, day, "later", "ui")
-check("the overlay notes in errors.log that the site doesn't know the key yet, and the day still waits",
-      not fake._health_sending and not log.days[day]["sent"] and "doesn't know the health field ui" in m.ERROR_LOG_PATH.read_text(encoding="utf-8"))
 
 # ---- B04: a clock that was far ahead once can't stop the reports for good
 fresh()

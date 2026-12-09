@@ -93,59 +93,13 @@ check("the real released.js lists the real VERSION of a released build, never a 
 check("every version a Mac test tag can make fits the overlay's own comparisons (no crash, older than its release)",
       m.version_key("0.9.16-mactest.1") < m.version_key("0.9.16") and m.version_key("0.9.16-mactest.1") > m.version_key("0.9.15-beta"))
 
-# ---- a Mac test build sends nothing
-real_version, real_urlopen = m.VERSION, m.urllib.request.urlopen
-calls = []
-
-
-def no_network(*a, **k):
-    calls.append(a)
-    raise AssertionError("the network was used")
-
-
-m.urllib.request.urlopen = no_network
-try:
-    m.VERSION = "0.9.16-mactest.1"
-    check("a Mac test build is blocked from sending", m.sharing_blocked())
-    os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"                     # (what the tests use to send to a local server)
-    check("...and MAPLE_EXP_ALLOW_SHARE doesn't open it", m.sharing_blocked())
-    os.environ.pop("MAPLE_EXP_DATA")                              # a real player's setup: no test folder at all
-    check("...nor does having no test data folder", m.sharing_blocked())
-    senders = {
-        "the update check": lambda: m.check_for_update(),
-        "sharing runs": lambda: m.post_runs("a" * 32, [{"started": 1.0, "exp": 1, "seconds": 300}]),
-        "a health report": lambda: m.post_health({"v": 2}),
-        "Send report": lambda: m.post_report({"v": 1}),
-    }
-    for what, send in senders.items():
-        try:
-            send()
-            answer = "sent"
-        except RuntimeError:
-            answer = "refused"
-        except Exception as e:                                      # (anything else would be it getting past the gate)
-            answer = f"got past the gate: {type(e).__name__}"
-        check(f"{what}: refused in a Mac test build, with no network call", answer == "refused")
-    check("...none of them touched the network", not calls)
-
-    # A normal build without that mark is not blocked by the mark: only by the test data folder, as before.
-    m.VERSION = "0.9.16-beta"
-    check("a release build is not blocked by this rule (with MAPLE_EXP_ALLOW_SHARE set and no test folder)", not m.sharing_blocked())
-    os.environ["MAPLE_EXP_DATA"] = str(m.DATA_DIR)
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE")
-    check("...and a test data folder still blocks it, as before", m.sharing_blocked())
-    os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-    check("...unless MAPLE_EXP_ALLOW_SHARE is set (how the sending tests work), as before", not m.sharing_blocked())
-finally:
-    m.VERSION, m.urllib.request.urlopen = real_version, real_urlopen
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE", None)
-    os.environ["MAPLE_EXP_DATA"] = str(m.DATA_DIR)
+real_version = m.VERSION
 
 # A Mac test build leaves seen_version alone, so the release after it still shows its What's new.
 from types import SimpleNamespace  # noqa: E402
 
 shown = []
-stand_in = SimpleNamespace(cfg=dict(m.load_config()), _fresh=False, _ask_to_share=lambda: shown.append("share"),
+stand_in = SimpleNamespace(cfg=dict(m.load_config()), _fresh=False,
                            _whats_new=lambda notes, then: shown.append("notes"),
                            _shape_picker=lambda then: shown.append("picker"))
 try:
@@ -164,12 +118,8 @@ try:
 finally:
     m.VERSION = real_version
 
-# In the Mac test build itself (the workflow runs this file again after release_plan.py set the version), the real
-# VERSION must be blocked, whatever the environment says.
+# In the Mac test build itself (the workflow runs this file again after release_plan.py set the version)
 if m.TEST_BUILD_MARK in m.VERSION:
-    os.environ["MAPLE_EXP_ALLOW_SHARE"] = "1"
-    check("THIS build (a Mac test build) is blocked from sending, with MAPLE_EXP_ALLOW_SHARE set", m.sharing_blocked())
-    os.environ.pop("MAPLE_EXP_ALLOW_SHARE")
     check("...and its VERSION is 'x.y.z-mactest.n'", __import__("re").fullmatch(r"\d+\.\d+\.\d+-mactest\.\d+", m.VERSION) is not None)
 
 print(f"\n{failures} failure(s)" if failures else "\nall passed")

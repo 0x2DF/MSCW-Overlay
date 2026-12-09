@@ -1,6 +1,8 @@
 <h1><img src="docs/icon.png" width="40" align="top"> Maple Classic Exp Overlay</h1>
 
-**A free EXP tracker for MapleStory Classic World.** A small window sits next to the game and shows how fast you're leveling and making mesos, and the [best maps for your class](https://mcwo.app).
+**A free EXP tracker for MapleStory Classic World.** A small window sits next to the game and shows how fast you're leveling and making mesos.
+
+> **Local-only build (the `local-only` branch).** This copy never connects to the internet: no update check, no shared runs, no health reports, no sending of bug reports and no buttons that open a website. Everything stays on your PC.
 
 **[Download it here](../../releases/latest)** · [How to install](#how-to-install)
 
@@ -54,13 +56,12 @@ Hotkeys aren't available on macOS yet.
 | **Reset** (round arrow) | Starts over from zero |
 | **Log this run** | Turn it off to keep this run out of the log. It turns itself back on after the run. |
 | **No Reset** | For farming across maps: changing maps doesn't start new numbers. These runs stay on your PC. |
-| **Best maps** | Opens [mcwo.app](https://mcwo.app) for your level, party size and class |
 | **...** (More) | **View capture** shows what it read; **Select area** if it can't find the EXP numbers |
 | Log, compact and ⚙ icons | The log, a smaller window (Square, Wide or Bar), and Settings |
 
 Hotkeys (Windows): **Shift+1** Start/Pause, **Shift+2** Reset, **Shift+3** Log this run, **Shift+4** Compact. Change them in ⚙.
 
-**More:** the [full guide](docs/guide.md) has the log, compact shapes, hotkeys, every setting, net mesos and potions, the best-maps site and how accurate it is.
+**More:** the [full guide](docs/guide.md) has the log, compact shapes, hotkeys, every setting, net mesos and potions, and how accurate it is.
 
 ## Something not working?
 
@@ -73,7 +74,7 @@ Hotkeys (Windows): **Shift+1** Start/Pause, **Shift+2** Reset, **Shift+3** Log t
 | "Can't find the EXP bar" | Make sure nothing covers the bottom of the game, the overlay included. A very small game window: make it bigger. |
 | Mesos says "open inventory" | Open your inventory and make sure the mesos at its bottom aren't covered (in small windows the chat bar can). |
 | The map name is wrong | Right-click the log line, **Rename map**. |
-| Anything else | ⚙ > **Report a bug**: **Send to the developer** (no account needed, you see what's sent) or on GitHub. |
+| Anything else | ⚙ > **Report a bug** saves a report (a picture of what was read and a details file) in your data folder. Nothing is sent. |
 
 More fixes: [the full guide](docs/guide.md#something-not-working).
 
@@ -81,13 +82,13 @@ More fixes: [the full guide](docs/guide.md#something-not-working).
 
 - **Only download it from this repository's [Releases](../../releases).** Other people have copied the code (that's allowed, it's open source), but their copies aren't mine and I haven't checked them. Mine are built by GitHub, and you can [check that](docs/download.md).
 - **It only looks at your screen**, like a screen recorder. It never touches the game's files or memory, and never presses keys or clicks for you.
-- **Your log, notes, settings and potion data stay on your PC.** It only goes online to check for updates, and, only if you said yes, to share finished 15-minute runs with the best-maps site and send a daily health report (numbers only). The update check, sharing and health reports can each be turned off in ⚙. A bug report goes only when you send it. Nothing about who you are is sent. Details: [Privacy](docs/privacy.md).
+- **Everything stays on your PC.** This build never goes online: there is no update check, no sharing and no health reports, and a bug report is only saved to your data folder. Details: [Privacy](docs/privacy.md).
 - **Your antivirus might warn about it** by mistake. All of the code is public right here, so anyone can check what it does.
 - **It isn't made by or affiliated with Nexon.** Like any third-party tool, you use it at your own risk.
 
 ## Updates
 
-When a new version is out, the overlay tells you when it starts. Download the new version and use it instead of the old one: your log, notes and settings stay. What changed: [CHANGELOG.md](CHANGELOG.md).
+This build doesn't check for updates. To update, get a newer copy yourself and use it instead of the old one: your log, notes and settings stay. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ### Code signing policy
 
@@ -95,7 +96,7 @@ Free code signing from [SignPath Foundation](https://signpath.org) is planned, s
 
 - Committers and reviewers: [beanguri](https://github.com/beanguri)
 - Approvers: [beanguri](https://github.com/beanguri)
-- Privacy policy: see [Privacy](docs/privacy.md). In short: your log and notes stay on your PC, and the overlay only sends anything to another system if you turn on sharing your finished 15-minute runs or the daily health report (both off until you say yes, and you can turn them off any time in Settings), if you click **Send to the developer** on a bug report, or to check GitHub for a newer version (can be turned off too).
+- Privacy policy: see [Privacy](docs/privacy.md). In short: this build sends nothing to any other system.
 
 ## More
 
